@@ -15,12 +15,12 @@ All notable changes to laravel-error-tracker will be documented in this file.
 
 ### Changed
 
-- Add PHP 8.5 with Laravel 13 to CI and run transaction regressions on SQLite and PostgreSQL. Audit Composer dependencies before installation on Laravel 12 and 13. On Laravel 11, run the compatibility tests before auditing.
+- Add PHP 8.5 with Laravel 13 to CI and run transaction regressions on SQLite and PostgreSQL. Audit Composer dependencies before installation on Laravel 12 and 13. Run the Laravel 11 compatibility tests and security audit as separate CI checks.
 - Add npm updates to Dependabot and run the documentation build and npm audit in CI.
 
 ### Known issue
 
-- Composer audit can fail the PHP 8.3 / Laravel 11 CI job after the compatibility tests. The audit reports advisories in Laravel 11.57.2 for concurrency task output injection, XSS on the debug page, temporary signed URL path confusion, and CRLF injection in email validation. The package's Laravel 11 constraint remains available.
+- The dedicated Laravel 11 (legacy) audit check fails when Composer reports advisories, independently of the PHP 8.3 / Laravel 11 compatibility tests. The audit reports advisories in Laravel 11.57.2 for concurrency task output injection, XSS on the debug page, temporary signed URL path confusion, and CRLF injection in email validation. The package's Laravel 11 constraint remains available.
 
 ## [1.1.1] - 2026-05-28
 
