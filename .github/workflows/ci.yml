@@ -102,23 +102,30 @@ jobs:
             "orchestra/testbench:${{ matrix.testbench }}" \
             --dev --no-interaction --no-update
 
-      # Resolve a lockfile for auditing before installing any packages.
       - name: Resolve dependencies
-        run: composer update --no-install --no-blocking --no-interaction --no-progress -W
+        id: resolve
+        run: composer update --no-install --no-interaction --no-progress -W ${{ matrix.laravel == '11.*' && '--no-blocking' || '' }}
 
       - name: Audit resolved Composer dependencies
+        if: ${{ matrix.laravel != '11.*' }}
         run: composer audit --locked
 
-      - name: Install audited dependencies
+      - name: Install dependencies
+        id: install
         run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Run Pest on SQLite
         run: vendor/bin/pest
 
       - name: Run transaction regression on PostgreSQL
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (success() || matrix.laravel == '11.*') }}
         env:
           ERROR_TRACKER_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: vendor/bin/pest tests/Feature/RecordTransactionTest.php
+
+      - name: Audit Laravel 11 dependencies
+        if: ${{ !cancelled() && matrix.laravel == '11.*' && steps.resolve.outcome == 'success' }}
+        run: composer audit --locked
 
   docs:
     name: Documentation
