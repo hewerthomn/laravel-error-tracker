@@ -42,7 +42,7 @@ class BuildExternalIssueBodyAction
             '',
             '## Message',
             '',
-            $this->safeText($issue->message_sample ?: $event?->message ?: 'No message sample recorded.'),
+            $this->safeText($this->sanitizer->sanitizeMessage($issue->message_sample ?: $event?->message ?: 'No message sample recorded.')),
         ]);
 
         if ((bool) config('error-tracker.integrations.issue_trackers.github.include_stack_trace', true)) {

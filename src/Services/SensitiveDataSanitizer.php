@@ -2,8 +2,44 @@
 
 namespace Hewerthomn\ErrorTracker\Services;
 
+use Throwable;
+
 class SensitiveDataSanitizer
 {
+    public function sanitizeMessage(string $message): string
+    {
+        $message = $this->stripUrlQueries($message);
+        $keys = array_merge(
+            config('error-tracker.redaction.request_fields', []),
+            config('error-tracker.redaction.headers', []),
+        );
+
+        if ($keys === []) {
+            return $message;
+        }
+
+        $alternatives = implode('|', array_map(static fn (string $key): string => preg_quote($key, '~'), $keys));
+
+        // Keep the key and separator and replace the entire quoted or unquoted value.
+        $pattern = <<<'REGEX'
+~(?<![\w.-]) (["']?(?:%s)["']?[ \t]*[:=][ \t]*)
+    (?:(?:Bearer|Basic)[ \t]+)?
+    (?:
+        "(?:\\.|[^"\\\r\n])*+(?:"|\\?(?=\r?$))
+        | '(?:\\.|[^'\\\r\n])*+(?:'|\\?(?=\r?$))
+        | [^\s,;&<>()\[\]{}"']+
+    )
+~imx
+REGEX;
+
+        return preg_replace(sprintf($pattern, $alternatives), '$1[REDACTED]', $message) ?? '[REDACTED]';
+    }
+
+    public function withoutQueryString(string $url): string
+    {
+        return explode('?', $url, 2)[0];
+    }
+
     public function sanitizeContext(array $context): array
     {
         return $this->sanitizeArray(
@@ -69,13 +105,22 @@ class SensitiveDataSanitizer
         }
 
         if (is_object($value)) {
-            if (method_exists($value, '__toString')) {
-                return (string) $value;
+            if (! $value instanceof Throwable && method_exists($value, '__toString')) {
+                return $this->stripUrlQueries((string) $value);
             }
 
             return sprintf('[object:%s]', $value::class);
         }
 
-        return $value;
+        return is_string($value) ? $this->stripUrlQueries($value) : $value;
+    }
+
+    protected function stripUrlQueries(string $text): string
+    {
+        return preg_replace_callback(
+            '~(?:[a-z][a-z0-9+.-]*://|(?<![\w/])/)[^\s<>"\x27\x60]*\?[^\s<>"\x27\x60]*~i',
+            fn (array $matches): string => $this->withoutQueryString($matches[0]),
+            $text,
+        ) ?? '[REDACTED]';
     }
 }

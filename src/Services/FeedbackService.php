@@ -27,6 +27,7 @@ class FeedbackService
     {
         $event = $this->findEventByToken($token);
         $userData = $this->resolveAuthenticatedUserData($request);
+        $pageUrl = $data['page_url'] ?? null;
 
         if ($userData['authenticated']) {
             $data['name'] = $userData['name'];
@@ -41,7 +42,7 @@ class FeedbackService
                 'name' => $data['name'] ?? null,
                 'email' => $data['email'] ?? null,
                 'message' => $data['message'],
-                'url' => $data['page_url'] ?? null,
+                'url' => $pageUrl === null ? null : app(SensitiveDataSanitizer::class)->withoutQueryString($pageUrl),
                 'user_agent' => (string) $request->userAgent(),
             ]
         );

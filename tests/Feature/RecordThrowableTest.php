@@ -5,6 +5,8 @@ use Hewerthomn\ErrorTracker\Models\Event;
 use Hewerthomn\ErrorTracker\Models\Issue;
 use Hewerthomn\ErrorTracker\Support\StackTracePresenter;
 use Hewerthomn\ErrorTracker\Tests\TestCase;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
@@ -28,6 +30,85 @@ it('records and groups repeated exceptions into the same issue', function () {
         ->and($issue->total_events)->toBe(2)
         ->and($issue->events()->count())->toBe(2)
         ->and($issue->message_sample)->toContain('User');
+});
+
+it('redacts captured exception and request details before persistence and dashboard rendering', function () {
+    $request = Request::create('https://example.test/orders?token=fictional-request-token&tab=fictional-tab', 'POST');
+    $request->setRouteResolver(fn () => (new Route('POST', '/orders', fn () => null))->name('orders.store'));
+    $request->headers->set('Authorization', 'Bearer fictional-authorization');
+    $request->headers->set('Referer', $request->fullUrl());
+    app()->instance('request', $request);
+
+    $throwable = new RuntimeException('Order rejected: password="fictional password" at https://example.test/orders?token=fictional-message-token');
+    $result = app(RecordThrowableAction::class)->handle($throwable, [
+        'password' => 'fictional-context-password',
+        'source_url' => $request->fullUrl(),
+        'source' => 'checkout',
+        'exception' => $throwable,
+    ]);
+
+    expect($result)->not->toBeNull();
+
+    $event = $result->event;
+    $issue = $result->issue;
+    $message = 'Order rejected: password=[REDACTED] at https://example.test/orders';
+
+    expect($event->message)->toBe($message)
+        ->and($issue->title)->toBe('RuntimeException: '.$message)
+        ->and($issue->message_sample)->toBe($message)
+        ->and($event->request_method)->toBe('POST')
+        ->and($event->request_path)->toBe('orders')
+        ->and($event->route_name)->toBe('orders.store')
+        ->and($event->url)->toBe('https://example.test/orders')
+        ->and($event->headers_json['authorization'])->toBe('[REDACTED]')
+        ->and($event->headers_json['referer'])->toBe(['https://example.test/orders'])
+        ->and($event->context_json['password'])->toBe('[REDACTED]')
+        ->and($event->context_json['source_url'])->toBe('https://example.test/orders')
+        ->and($event->context_json['source'])->toBe('checkout')
+        ->and($event->context_json['exception'])->toBe('[object:RuntimeException]');
+
+    Gate::define('viewErrorTracker', fn ($user = null): bool => true);
+
+    /** @var TestCase $this */
+    $this->get(route('error-tracker.events.show', $event))
+        ->assertOk()
+        ->assertSee($message)
+        ->assertDontSee('fictional');
+});
+
+it('keeps grouping equivalent redacted exceptions with an issue from v1.1.1', function () {
+    $first = null;
+
+    foreach ([str_repeat('a', 32), str_repeat('b', 32)] as $token) {
+        $throwable = new RuntimeException('Upstream rejected token='.$token);
+        $traceFrame = $throwable->getTrace()[0];
+        $legacyFingerprint = sha1(implode('|', [
+            RuntimeException::class,
+            'Upstream rejected token=:token',
+            $traceFrame['file'].':'.$traceFrame['line'],
+            'compatibility.capture',
+        ]));
+
+        $request = Request::create('/capture');
+        $request->setRouteResolver(fn () => (new Route('GET', '/capture', fn () => null))->name('compatibility.capture'));
+        app()->instance('request', $request);
+
+        $result = app(RecordThrowableAction::class)->handle($throwable);
+        expect($result)->not->toBeNull()
+            ->and($result->issue->fingerprint)->toBe($legacyFingerprint)
+            ->and($result->event->message)->toBe('Upstream rejected token=[REDACTED]');
+
+        if ($first === null) {
+            $first = $result->issue;
+            $first->update(['title' => 'RuntimeException: Upstream rejected token='.$token]);
+        }
+    }
+
+    $issue = Issue::query()->sole();
+
+    expect($issue->id)->toBe($first->id)
+        ->and($issue->total_events)->toBe(2)
+        ->and($issue->title)->toBe('RuntimeException: Upstream rejected token='.str_repeat('a', 32));
 });
 
 it('stores event and trace paths as relative paths with source context for project frames', function () {
