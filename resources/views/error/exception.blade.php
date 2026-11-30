@@ -186,7 +186,7 @@
                     <form method="POST" action="{{ route('error-tracker.feedback.store', $event->feedback_token) }}">
                         @csrf
 
-                        <input type="hidden" name="page_url" value="{{ $pageUrl ?? request()->fullUrl() }}">
+                        <input type="hidden" name="page_url" value="{{ $pageUrl ?? request()->url() }}">
 
                         @php
                             $nameValue = $feedbackName ?? data_get($oldInput ?? [], 'name', '');

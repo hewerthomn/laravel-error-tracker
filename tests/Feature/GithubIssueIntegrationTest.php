@@ -23,6 +23,8 @@ beforeEach(function () {
 
 it('creates a github issue and persists the external issue link', function () {
     $issue = githubIntegrationIssue();
+    $historicalMessage = 'Order failed at https://example.test/orders?token=fictional-github-token with password=fictional-github-password';
+    $issue->update(['message_sample' => $historicalMessage]);
 
     Http::fake([
         'api.github.com/repos/acme/app/issues' => Http::response(githubIssuePayload(123), 201),
@@ -40,7 +42,8 @@ it('creates a github issue and persists the external issue link', function () {
     expect($externalIssue->provider)->toBe('github')
         ->and($externalIssue->repository)->toBe('acme/app')
         ->and($externalIssue->external_number)->toBe(123)
-        ->and($externalIssue->created_from_event_id)->toBe($issue->last_event_id);
+        ->and($externalIssue->created_from_event_id)->toBe($issue->last_event_id)
+        ->and($issue->refresh()->message_sample)->toBe($historicalMessage);
 
     Http::assertSent(function ($request): bool {
         $payload = $request->data();
@@ -50,6 +53,8 @@ it('creates a github issue and persists the external issue link', function () {
             && $payload['title'] === '[production] RuntimeException in app/Http/Controllers/HomeController.php:42'
             && str_contains($payload['body'], '## Error Tracker issue')
             && str_contains($payload['body'], 'Application stack frames')
+            && str_contains($payload['body'], 'Order failed at https://example.test/orders with password=[REDACTED]')
+            && ! str_contains($payload['body'], 'fictional-github-')
             && ! str_contains($payload['body'], 'ghp_secret-token');
     });
 });

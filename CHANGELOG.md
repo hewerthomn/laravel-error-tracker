@@ -4,6 +4,24 @@ All notable changes to laravel-error-tracker will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-11-30
+
+### Fixed
+
+- Run exception capture in a transaction on the tracker's resolved database connection so issues, events, and trends roll back together.
+- Omit query strings from captured request and feedback URLs. Redact sensitive values in new event messages, issue titles, and issue samples while preserving existing fingerprints. Historical records are not cleaned by this update.
+- Redact stored message samples and issue titles before sharing them with GitHub and Slack, respectively.
+- Update Vite to 6.4.6 for the VitePress build and refresh affected transitive npm dependencies within their current major versions.
+
+### Changed
+
+- Add PHP 8.5 with Laravel 13 to CI and run transaction regressions on SQLite and PostgreSQL. Audit Composer dependencies before installation on Laravel 12 and 13. Run the Laravel 11 compatibility tests and security audit as separate CI checks.
+- Add npm updates to Dependabot and run the documentation build and npm audit in CI.
+
+### Known issue
+
+- The dedicated Laravel 11 (legacy) audit check fails when Composer reports advisories, independently of the PHP 8.3 / Laravel 11 compatibility tests. The audit reports advisories in Laravel 11.57.2 for concurrency task output injection, XSS on the debug page, temporary signed URL path confusion, and CRLF injection in email validation. The package's Laravel 11 constraint remains available.
+
 ## [1.1.1] - 2026-05-28
 
 ### Fixed

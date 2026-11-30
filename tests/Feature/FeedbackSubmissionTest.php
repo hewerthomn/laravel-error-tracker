@@ -4,6 +4,7 @@ use Hewerthomn\ErrorTracker\Actions\RecordThrowableAction;
 use Hewerthomn\ErrorTracker\Models\Feedback;
 use Hewerthomn\ErrorTracker\Tests\Fixtures\User;
 use Hewerthomn\ErrorTracker\Tests\TestCase;
+use Illuminate\Http\Request;
 
 it('stores guest feedback using the submitted identity fields', function () {
     config()->set('error-tracker.feedback.enabled', true);
@@ -23,7 +24,7 @@ it('stores guest feedback using the submitted identity fields', function () {
             'name' => 'Everton',
             'email' => 'everton@example.test',
             'message' => 'I clicked save and the page crashed.',
-            'page_url' => 'http://localhost/test-page',
+            'page_url' => 'http://localhost/test-page?token=fictional-feedback-token&tab=fictional-tab',
         ]
     );
 
@@ -214,6 +215,8 @@ it('renders authenticated feedback identity fields as readonly', function () {
 });
 
 it('renders guest feedback identity fields as editable', function () {
+    app()->instance('request', Request::create('http://localhost/error-page?token=fictional-form-token'));
+
     $result = app(RecordThrowableAction::class)->handle(makeFeedbackException(), [
         'level' => 'error',
     ]);
@@ -235,7 +238,6 @@ it('renders guest feedback identity fields as editable', function () {
         'collectEmail' => true,
         'isFeedbackUserAuthenticated' => false,
         'lockAuthenticatedUserFields' => false,
-        'pageUrl' => 'http://localhost/error-page',
     ])->render();
 
     preg_match('/<input[^>]+name="name"[^>]*>/', $html, $nameMatches);
@@ -246,7 +248,9 @@ it('renders guest feedback identity fields as editable', function () {
         ->and($emailMatches[0] ?? '')
         ->not->toContain('readonly')
         ->and($html)
-        ->not->toContain('Signed-in user information is attached automatically.');
+        ->not->toContain('Signed-in user information is attached automatically.', 'fictional-form-token');
+
+    expect($html)->toContain('name="page_url" value="http://localhost/error-page"');
 });
 
 it('does not render stack trace details on the public error page', function () {

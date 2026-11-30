@@ -3,6 +3,7 @@
 namespace Hewerthomn\ErrorTracker\Http\Controllers;
 
 use Hewerthomn\ErrorTracker\Services\FeedbackService;
+use Hewerthomn\ErrorTracker\Services\SensitiveDataSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Validator;
@@ -44,6 +45,8 @@ class FeedbackController extends Controller
         ]);
 
         if ($validator->fails()) {
+            $pageUrl = $input['page_url'] ?? null;
+
             /** @var view-string $view */
             $view = 'error-tracker::error.exception';
 
@@ -59,7 +62,7 @@ class FeedbackController extends Controller
                 'oldInput' => $input,
                 'collectName' => config('error-tracker.feedback.collect_name', true),
                 'collectEmail' => config('error-tracker.feedback.collect_email', true),
-                'pageUrl' => $input['page_url'] ?? null,
+                'pageUrl' => is_string($pageUrl) ? app(SensitiveDataSanitizer::class)->withoutQueryString($pageUrl) : null,
                 ...$this->feedbackUserViewData($request),
             ], 422);
         }
