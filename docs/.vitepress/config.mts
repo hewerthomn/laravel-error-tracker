@@ -4,8 +4,11 @@ export default defineConfig({
   lang: 'en-US',
   title: 'Laravel Error Tracker',
   description: 'Laravel-first self-hosted error tracking package',
-  base: '/laravel-error-tracker/',
+  base: '/',
   cleanUrls: true,
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+  ],
   themeConfig: {
     siteTitle: 'Laravel Error Tracker',
     nav: [
