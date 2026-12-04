@@ -47,6 +47,29 @@ storage.
 In that setup, keeping `environment` visible in the dashboard and optionally
 including it in the fingerprint becomes more useful.
 
+As of v1.1.2, the issue, event, and hourly trend for a capture are committed
+in a single transaction on the configured tracker connection. If
+`database.connection` is empty, the transaction runs on Laravel's default
+database connection.
+
+## Request URLs and exception messages
+
+Starting in v1.1.2, captured request URLs and feedback page URLs omit the
+query string by default. Events still include the HTTP method, request path,
+and named route when available. The tracker also strips query strings from
+URLs embedded in exception messages, captured headers, and context.
+
+Text in new event messages, issue titles, and issue message samples masks
+values assigned to keys in `redaction.request_fields` and
+`redaction.headers`. The same settings continue to mask sensitive keys in
+structured context and headers. Exception objects in context are represented
+by class name. GitHub issue bodies and Slack issue titles also apply message
+redaction when sharing stored text.
+
+Redaction applies at capture or sharing time. Upgrading does not clean
+historical records, which may still contain sensitive values in the
+dashboard. Existing issue fingerprints are preserved.
+
 ## GitHub Issue Integration
 
 GitHub issue linking is disabled by default.

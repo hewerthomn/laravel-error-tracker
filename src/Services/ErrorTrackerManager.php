@@ -9,7 +9,6 @@ use Hewerthomn\ErrorTracker\Support\StackFrameClassifier;
 use Hewerthomn\ErrorTracker\Support\StackTrace\PathNormalizer;
 use Hewerthomn\ErrorTracker\Support\StackTrace\SourceContextReader;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -30,8 +29,9 @@ class ErrorTrackerManager implements ExceptionRecorder
         $occurredAt = now();
         $eventData = $this->buildEventData($throwable, $context, $occurredAt);
         $fingerprint = $this->fingerprintGenerator->generate($throwable, $eventData);
+        $eventData['message'] = $this->sanitizer->sanitizeMessage($eventData['message']);
 
-        return DB::transaction(function () use ($throwable, $eventData, $fingerprint, $occurredAt) {
+        return (new Issue)->getConnection()->transaction(function () use ($throwable, $eventData, $fingerprint, $occurredAt) {
             $issue = Issue::query()
                 ->where('fingerprint', $fingerprint)
                 ->where('environment', $eventData['environment'])
@@ -131,7 +131,7 @@ class ErrorTrackerManager implements ExceptionRecorder
             'request_method' => $request?->method(),
             'request_path' => $request?->path(),
             'route_name' => $request?->route()?->getName(),
-            'url' => $request?->fullUrl(),
+            'url' => $request?->url(),
             'status_code' => method_exists($throwable, 'getStatusCode')
                 ? $throwable->getStatusCode()
                 : null,
@@ -152,7 +152,7 @@ class ErrorTrackerManager implements ExceptionRecorder
 
     protected function buildIssueTitle(Throwable $throwable): string
     {
-        $message = trim((string) $throwable->getMessage());
+        $message = trim($this->sanitizer->sanitizeMessage($throwable->getMessage()));
 
         if ($message === '') {
             return class_basename($throwable);

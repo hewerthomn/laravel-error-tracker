@@ -5,6 +5,7 @@ namespace Hewerthomn\ErrorTracker\Actions;
 use Hewerthomn\ErrorTracker\Contracts\ExceptionRecorder;
 use Hewerthomn\ErrorTracker\Data\RecordedEventResult;
 use Hewerthomn\ErrorTracker\Services\IssueNotifier;
+use Hewerthomn\ErrorTracker\Services\SensitiveDataSanitizer;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -34,11 +35,13 @@ class RecordThrowableAction
         try {
             $result = $this->recorder->record($throwable, $context);
         } catch (Throwable $trackerFailure) {
+            $sanitizer = app(SensitiveDataSanitizer::class);
+
             Log::error('Error Tracker failed while recording throwable.', [
                 'tracker_exception' => $trackerFailure::class,
-                'tracker_message' => $trackerFailure->getMessage(),
+                'tracker_message' => $sanitizer->sanitizeMessage($trackerFailure->getMessage()),
                 'original_exception' => $throwable::class,
-                'original_message' => $throwable->getMessage(),
+                'original_message' => $sanitizer->sanitizeMessage($throwable->getMessage()),
             ]);
 
             return null;
@@ -49,7 +52,7 @@ class RecordThrowableAction
         } catch (Throwable $notificationFailure) {
             Log::warning('Error Tracker failed while sending notifications.', [
                 'notification_exception' => $notificationFailure::class,
-                'notification_message' => $notificationFailure->getMessage(),
+                'notification_message' => app(SensitiveDataSanitizer::class)->sanitizeMessage($notificationFailure->getMessage()),
                 'issue_id' => $result->issue->id,
                 'event_id' => $result->event->id,
             ]);

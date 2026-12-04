@@ -3,6 +3,7 @@
 namespace Hewerthomn\ErrorTracker\Notifications;
 
 use Hewerthomn\ErrorTracker\Models\Issue;
+use Hewerthomn\ErrorTracker\Services\SensitiveDataSanitizer;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Slack\SlackMessage;
@@ -34,11 +35,13 @@ class IssueTriggeredNotification extends Notification
 
     public function toSlack(object $notifiable): SlackMessage
     {
+        $title = app(SensitiveDataSanitizer::class)->sanitizeMessage($this->issue->title);
+
         return (new SlackMessage)
             ->text($this->subjectLine())
-            ->sectionBlock(function ($block) {
+            ->sectionBlock(function ($block) use ($title) {
                 $block->text(
-                    "*Issue:* {$this->issue->title}\n".
+                    "*Issue:* {$title}\n".
                     "*Environment:* {$this->issue->environment}\n".
                     "*Status:* {$this->issue->status}\n".
                     '*Total events:* '.number_format((int) $this->issue->total_events)."\n".

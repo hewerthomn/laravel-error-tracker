@@ -45,6 +45,21 @@ jobs:
     env:
       COMPOSER_ROOT_VERSION: dev-main
 
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: error_tracker_test
+          POSTGRES_USER: error_tracker_test
+          POSTGRES_PASSWORD: error_tracker_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U error_tracker_test -d error_tracker_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +73,9 @@ jobs:
           - php: 8.4
             laravel: 13.*
             testbench: 11.*
+          - php: 8.5
+            laravel: 13.*
+            testbench: 11.*
 
     steps:
       - name: Checkout repository
@@ -67,6 +85,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_pgsql
           coverage: none
           tools: composer:v2
 
@@ -78,14 +97,86 @@ jobs:
           composer require \
             "illuminate/contracts:${{ matrix.laravel }}" \
             "illuminate/support:${{ matrix.laravel }}" \
+            --no-interaction --no-update
+          composer require \
             "orchestra/testbench:${{ matrix.testbench }}" \
             --dev --no-interaction --no-update
 
-      - name: Install dependencies
-        run: composer update --prefer-dist --no-interaction --no-progress -W
+      - name: Resolve dependencies
+        run: composer update --no-install --no-interaction --no-progress -W ${{ matrix.laravel == '11.*' && '--no-blocking' || '' }}
 
-      - name: Run Pest
+      - name: Audit resolved Composer dependencies
+        if: ${{ matrix.laravel != '11.*' }}
+        run: composer audit --locked
+
+      - name: Install dependencies
+        id: install
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Run Pest on SQLite
         run: vendor/bin/pest
+
+      - name: Run transaction regression on PostgreSQL
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (success() || matrix.laravel == '11.*') }}
+        env:
+          ERROR_TRACKER_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: vendor/bin/pest tests/Feature/RecordTransactionTest.php
+
+  legacy-audit:
+    name: Composer audit - Laravel 11 (legacy)
+    runs-on: ubuntu-latest
+
+    env:
+      COMPOSER_ROOT_VERSION: dev-main
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3
+          extensions: pdo_sqlite, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+
+      - name: Configure Laravel 11 dependencies
+        run: |
+          composer require "illuminate/contracts:11.*" "illuminate/support:11.*" --no-interaction --no-update
+          composer require "orchestra/testbench:9.*" --dev --no-interaction --no-update
+
+      # Resolve the legacy dependency set without installing it for this audit.
+      - name: Resolve legacy dependencies
+        run: composer update --no-install --no-blocking --no-interaction --no-progress -W
+
+      - name: Audit resolved Laravel 11 dependencies
+        run: composer audit --locked
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+
+      - name: Build documentation
+        run: npm run docs:build
+
+      - name: Audit npm dependencies
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm audit
 
   analyse:
     name: PHPStan
