@@ -14,9 +14,9 @@ and optional end-user feedback.
 
 ## Documentation
 
-Full documentation is available at:
+Full documentation is available at:[
 
-https://hewerthomn.com/laravel-error-tracker/
+https://laravel-error-tracker.pages.dev/
 
 The README contains the quick start. The documentation site contains the full guide.
 
